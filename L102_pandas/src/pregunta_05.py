@@ -1,3 +1,10 @@
+from pathlib import Path
+
+import pandas as pd
+
+DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+
+
 def pregunta_05():
     """
     Usando `data/tbl0.tsv`, encuentre el valor máximo de la columna `c2` para
@@ -13,4 +20,8 @@ def pregunta_05():
         ...
     """
 
-    raise NotImplementedError
+    return pd.read_csv(DATA_DIR / "tbl0.tsv", sep="\t").groupby("c1")["c2"].max()
+
+
+if __name__ == "__main__":
+    print(pregunta_05())

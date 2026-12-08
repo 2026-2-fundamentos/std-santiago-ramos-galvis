@@ -1,3 +1,10 @@
+from pathlib import Path
+
+import pandas as pd
+
+DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+
+
 def pregunta_10():
     """
     Usando `data/tbl0.tsv`, construya para cada categoría de la columna `c1`
@@ -15,4 +22,12 @@ def pregunta_10():
         ...
     """
 
-    raise NotImplementedError
+    df = pd.read_csv(DATA_DIR / "tbl0.tsv", sep="\t")
+    joined = df.groupby("c1")["c2"].apply(
+        lambda values: ":".join(str(value) for value in sorted(values))
+    )
+    return joined.to_frame("c2")
+
+
+if __name__ == "__main__":
+    print(pregunta_10())

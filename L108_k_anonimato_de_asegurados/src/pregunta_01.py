@@ -1,3 +1,18 @@
+import json
+from pathlib import Path
+
+import pandas as pd
+
+BASE_DIR = Path(__file__).resolve().parents[1]
+DATA_FILE = BASE_DIR / "data" / "insurance.csv.gz"
+SUBMISSION_DIR = BASE_DIR / "submission"
+REPORT_FILE = SUBMISSION_DIR / "privacy_report.json"
+PUBLISHED_FILE = SUBMISSION_DIR / "insurance_published.csv"
+
+K = 5
+ORIGINAL_QUASI_IDENTIFIERS = ["age", "sex", "bmi", "children", "region"]
+
+
 def pregunta_01():
     """
     Una aseguradora quiere publicar datos de sus afiliados para que un grupo
@@ -80,4 +95,93 @@ def pregunta_01():
         }
     """
 
-    raise NotImplementedError
+    data = pd.read_csv(DATA_FILE)
+    data["age_group"] = pd.cut(
+        data["age"],
+        bins=[17, 29, 39, 49, 64],
+        labels=["18-29", "30-39", "40-49", "50-64"],
+    )
+    data["bmi_group"] = pd.cut(
+        data["bmi"],
+        bins=[float("-inf"), 18.5, 25, 30, float("inf")],
+        labels=["bajo peso", "normal", "sobrepeso", "obesidad"],
+        right=False,
+    )
+    data["children_group"] = pd.cut(
+        data["children"],
+        bins=[-1, 0, 2, float("inf")],
+        labels=["0", "1-2", "3+"],
+    )
+
+    original_sizes = data.groupby(
+        ORIGINAL_QUASI_IDENTIFIERS, observed=True, dropna=False
+    ).size()
+    original_k = int(original_sizes.min())
+    original_unique_records = int((original_sizes == 1).sum())
+
+    schemes = {
+        "with_children": [
+            "age_group",
+            "sex",
+            "bmi_group",
+            "children_group",
+            "region",
+        ],
+        "without_children": ["age_group", "sex", "bmi_group", "region"],
+    }
+
+    report_schemes = {}
+    published_masks = {}
+    for name, quasi_identifiers in schemes.items():
+        grouped = data.groupby(quasi_identifiers, observed=True, dropna=False)
+        sizes = grouped.size()
+        published_sizes = sizes[sizes >= K]
+
+        smoker_diversity = grouped["smoker"].nunique().loc[published_sizes.index]
+        without_diversity = published_sizes.index[smoker_diversity == 1]
+
+        report_schemes[name] = {
+            "quasi_identifiers": quasi_identifiers,
+            "equivalence_classes": int(len(sizes)),
+            "k_before_suppression": int(sizes.min()),
+            "suppressed_records": int(sizes[sizes < K].sum()),
+            "published_records": int(published_sizes.sum()),
+            "published_classes": int(len(published_sizes)),
+            "classes_without_smoker_diversity": int(len(without_diversity)),
+            "records_without_smoker_diversity": int(
+                published_sizes.loc[without_diversity].sum()
+            ),
+        }
+        published_masks[name] = grouped["smoker"].transform("size") >= K
+
+    selected_scheme = min(
+        schemes, key=lambda name: report_schemes[name]["suppressed_records"]
+    )
+    selected_quasi_identifiers = schemes[selected_scheme]
+    published = data.loc[
+        published_masks[selected_scheme],
+        selected_quasi_identifiers + ["smoker", "charges"],
+    ]
+
+    report = {
+        "original_k": original_k,
+        "original_unique_records": original_unique_records,
+        "schemes": report_schemes,
+        "selected_scheme": selected_scheme,
+        "mean_charges_original": float(data["charges"].mean()),
+        "mean_charges_published": float(published["charges"].mean()),
+        "smoker_rate_original": float((data["smoker"] == "yes").mean()),
+        "smoker_rate_published": float((published["smoker"] == "yes").mean()),
+    }
+
+    SUBMISSION_DIR.mkdir(parents=True, exist_ok=True)
+    REPORT_FILE.write_text(
+        json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    published.to_csv(PUBLISHED_FILE, index=False)
+
+    return report
+
+
+if __name__ == "__main__":
+    print(json.dumps(pregunta_01(), indent=2, ensure_ascii=False))

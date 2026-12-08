@@ -1,3 +1,9 @@
+import gzip
+from pathlib import Path
+
+DATA_FILE = Path(__file__).resolve().parents[1] / "data" / "data.csv.gz"
+
+
 def pregunta_12():
     """
     Para cada letra de la primera columna (`letter`), sume todos los valores
@@ -9,4 +15,14 @@ def pregunta_12():
         {"A": 177, "B": 187, "C": 114, ...}
     """
 
-    raise NotImplementedError
+    totals = {}
+    with gzip.open(DATA_FILE, "rt", encoding="utf-8") as file:
+        for line in file:
+            letter, _, _, _, metrics = line.rstrip("\n").split("\t")
+            total = sum(int(pair.split(":")[1]) for pair in metrics.split(","))
+            totals[letter] = totals.get(letter, 0) + total
+    return dict(sorted(totals.items()))
+
+
+if __name__ == "__main__":
+    print(pregunta_12())

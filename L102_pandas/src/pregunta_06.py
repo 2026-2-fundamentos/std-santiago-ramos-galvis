@@ -1,3 +1,10 @@
+from pathlib import Path
+
+import pandas as pd
+
+DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+
+
 def pregunta_06():
     """
     Usando `data/tbl1.tsv`, obtenga los valores distintos de la columna `c4`,
@@ -9,4 +16,10 @@ def pregunta_06():
         ["A", "B", "C", "D", "E", "F", "G"]
     """
 
-    raise NotImplementedError
+    return sorted(
+        pd.read_csv(DATA_DIR / "tbl1.tsv", sep="\t")["c4"].str.upper().unique()
+    )
+
+
+if __name__ == "__main__":
+    print(pregunta_06())

@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pandas as pd
 
 
@@ -50,4 +52,114 @@ def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         ...
     """
 
-    raise NotImplementedError
+    data_path = (
+        Path(__file__).resolve().parents[1] / "data" / "superstore_orders.csv.gz"
+    )
+    df = pd.read_csv(
+        data_path,
+        sep=";",
+        encoding="utf-8-sig",
+        decimal=",",
+    )
+
+    df["discount_band"] = pd.cut(
+        df["Discount"],
+        bins=[-0.001, 0.0, 0.05, 0.10, float("inf")],
+        labels=["0%", "1%-5%", "6%-10%", "más de 10%"],
+    )
+    df["loss_profit"] = df["Profit"].where(df["Profit"] < 0, 0.0).abs()
+
+    def summarize(group: pd.DataFrame) -> pd.Series:
+        sales = group["Sales"].sum()
+        profit = group["Profit"].sum()
+        loss_lines = int((group["Profit"] < 0).sum())
+        return pd.Series(
+            {
+                "lines": len(group),
+                "orders": group["Order ID"].nunique(),
+                "sales": sales,
+                "profit": profit,
+                "profit_margin": profit / sales if sales else 0.0,
+                "loss_lines": loss_lines,
+                "loss_line_rate": loss_lines / len(group),
+                "lost_profit": group["loss_profit"].sum(),
+            }
+        )
+
+    summary = summarize(df).to_frame().T
+    summary = summary[
+        [
+            "lines",
+            "orders",
+            "sales",
+            "profit",
+            "profit_margin",
+            "loss_lines",
+            "loss_line_rate",
+            "lost_profit",
+        ]
+    ]
+    summary = summary.round(4)
+
+    discounts = (
+        df.groupby("discount_band", observed=False)
+        .apply(summarize, include_groups=False)
+        .reindex(["0%", "1%-5%", "6%-10%", "más de 10%"])
+        .reset_index()
+    )
+    discounts = discounts[
+        [
+            "discount_band",
+            "lines",
+            "sales",
+            "profit",
+            "profit_margin",
+            "loss_line_rate",
+            "lost_profit",
+        ]
+    ].round(4)
+
+    segments = (
+        df.groupby(["Customer Segment", "Product Category"])
+        .apply(summarize, include_groups=False)
+        .reset_index()
+    )
+    segments = segments[segments["lines"] >= 100]
+    segments = (
+        segments.sort_values("lost_profit", ascending=False)
+        .head(5)
+        .reset_index(drop=True)
+    )
+    segments = segments[
+        [
+            "Customer Segment",
+            "Product Category",
+            "lines",
+            "sales",
+            "profit",
+            "profit_margin",
+            "lost_profit",
+        ]
+    ].round(4)
+
+    summary["lines"] = summary["lines"].astype(int)
+    summary["orders"] = summary["orders"].astype(int)
+    summary["loss_lines"] = summary["loss_lines"].astype(int)
+    for table in (discounts, segments):
+        table["lines"] = table["lines"].astype(int)
+
+    submission = Path(__file__).resolve().parents[1] / "submission"
+    submission.mkdir(parents=True, exist_ok=True)
+    summary.to_csv(submission / "profitability_summary.csv", index=False)
+    discounts.to_csv(submission / "discount_summary.csv", index=False)
+    segments.to_csv(submission / "priority_segments.csv", index=False)
+
+    return summary, discounts, segments
+
+
+if __name__ == "__main__":
+    import sys
+
+    sys.stdout.reconfigure(encoding="utf-8")
+    for table in pregunta_01():
+        print(table.to_string())

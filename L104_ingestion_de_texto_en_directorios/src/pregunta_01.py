@@ -1,3 +1,11 @@
+from pathlib import Path
+
+import pandas as pd
+
+DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+SUBMISSION_DIR = Path(__file__).resolve().parents[1] / "submission"
+
+
 def pregunta_01():
     """
     Las frases de este laboratorio no están en una tabla, sino en miles de
@@ -26,4 +34,21 @@ def pregunta_01():
         ...
     """
 
-    raise NotImplementedError
+    SUBMISSION_DIR.mkdir(parents=True, exist_ok=True)
+    for split in ("train", "test"):
+        split_dir = DATA_DIR / split
+        rows = [
+            {"phrase": path.read_text(encoding="utf-8").strip(), "target": target.name}
+            for target in sorted(split_dir.iterdir())
+            for path in sorted(target.glob("*.txt"))
+        ]
+        pd.DataFrame(rows, columns=["phrase", "target"]).to_csv(
+            SUBMISSION_DIR / f"{split}_dataset.csv", index=False
+        )
+
+
+if __name__ == "__main__":
+    pregunta_01()
+    for split in ("train", "test"):
+        print(f"== {split} ==")
+        print(pd.read_csv(SUBMISSION_DIR / f"{split}_dataset.csv").to_string())

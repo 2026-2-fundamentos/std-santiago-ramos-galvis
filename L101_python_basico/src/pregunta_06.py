@@ -1,3 +1,9 @@
+import gzip
+from pathlib import Path
+
+DATA_FILE = Path(__file__).resolve().parents[1] / "data" / "data.csv.gz"
+
+
 def pregunta_06():
     """
     La quinta columna (`metrics`) contiene pares `clave:valor` separados por
@@ -13,4 +19,17 @@ def pregunta_06():
         [("aaa", 1, 9), ("bbb", 1, 9), ...]
     """
 
-    raise NotImplementedError
+    stats = {}
+    with gzip.open(DATA_FILE, "rt", encoding="utf-8") as file:
+        for line in file:
+            metrics = line.rsplit("\t", 1)[1].strip()
+            for pair in metrics.split(","):
+                key, value = pair.split(":")
+                value = int(value)
+                low, high = stats.get(key, (value, value))
+                stats[key] = (min(low, value), max(high, value))
+    return [(key, low, high) for key, (low, high) in sorted(stats.items())]
+
+
+if __name__ == "__main__":
+    print(pregunta_06())
